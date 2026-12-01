@@ -90,7 +90,7 @@ const Header = () => {
   const activeSubCategoryId = searchParams.get('subid');
 
   // Get translation hook
-  const { currentLanguage, languages, changeLanguage, getCurrentLanguageInfo, isLoading: translationLoading } = useTranslation();
+  const { currentLanguage, languages, changeLanguage, getCurrentLanguageInfo, isLoading: translationLoading, progress: translationProgress } = useTranslation();
 
   // Get wishlist from Zustand store
   const { wishlist, initialize } = useWishlistStore();
@@ -735,12 +735,19 @@ font-family: "Mona Sans", sans-serif !important;
             className="flex items-center gap-2 cursor-pointer hover:text-[#C08237] transition-colors py-2 text-[11px] font-bold tracking-widest text-gray-800"
             onClick={() => setShowLangDropdown(!showLangDropdown)}
           >
-            <img
-              src={getCurrentLanguageInfo().flag}
-              alt=""
-              className="w-4.5 h-3 object-cover rounded-sm shadow-sm"
-              onError={(e) => { e.target.style.display = 'none'; }}
-            />
+            {translationLoading ? (
+              <svg className="w-3.5 h-3.5 animate-spin text-[#C08237]" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+              </svg>
+            ) : (
+              <img
+                src={getCurrentLanguageInfo().flag}
+                alt=""
+                className="w-4.5 h-3 object-cover rounded-sm shadow-sm"
+                onError={(e) => { e.target.style.display = 'none'; }}
+              />
+            )}
             <span>{getCurrentLanguageInfo().name.toUpperCase()}</span>
             <ChevronRight size={14} className={`rotate-90 transition-transform duration-200 ${showLangDropdown ? 'rotate-180' : ''}`} />
           </div>
@@ -754,7 +761,8 @@ font-family: "Mona Sans", sans-serif !important;
                     <button
                       key={lang.code}
                       onClick={() => handleLanguageChange(lang)}
-                      className={`flex items-center gap-3 w-full px-4 py-2.5 text-left hover:bg-[#C08237] hover:text-white transition-all text-xs font-semibold ${
+                      disabled={translationLoading}
+                      className={`flex items-center gap-3 w-full px-4 py-2.5 text-left hover:bg-[#C08237] hover:text-white transition-all text-xs font-semibold disabled:opacity-60 disabled:cursor-wait ${
                         isActive ? 'text-[#C08237] bg-[#C08237]/5 font-bold' : 'text-gray-700'
                       }`}
                     >
@@ -765,6 +773,12 @@ font-family: "Mona Sans", sans-serif !important;
                         onError={(e) => { e.target.style.display = 'none'; }}
                       />
                       <span className="uppercase tracking-wider">{lang.name}</span>
+                      {isActive && translationLoading && (
+                        <svg className="ml-auto w-3 h-3 animate-spin text-[#C08237]" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                        </svg>
+                      )}
                     </button>
                   );
                 })}
@@ -939,8 +953,9 @@ font-family: "Mona Sans", sans-serif !important;
                   <span className="text-sm font-semibold text-gray-700">Language</span>
                 </div>
                 <select
-                  className="bg-transparent text-sm font-medium text-[#C08237] border-none outline-none cursor-pointer"
+                  className="bg-transparent text-sm font-medium text-[#C08237] border-none outline-none cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                   value={getCurrentLanguageInfo().name}
+                  disabled={translationLoading}
                   onChange={(e) => {
                     const lang = languageOptions.find(l => l.name === e.target.value);
                     if (lang) handleLanguageChange(lang);
