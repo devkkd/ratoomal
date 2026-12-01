@@ -11,8 +11,10 @@ import {
   XCircleIcon,
   ClockIcon,
   ArrowPathIcon,
+  GlobeAltIcon,
+  ShoppingCartIcon,
 } from '@heroicons/react/24/outline';
-import { format, parseISO } from 'date-fns';
+import { format, parseISO, formatDistanceToNow } from 'date-fns';
 import CustomerDetailModal from '../components/CustomerDetailModal';
 import StatusUpdateModal from '../components/StatusUpdateModal';
 import api from '@/lib/axios';
@@ -31,6 +33,7 @@ export default function CustomersPage() {
   
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
+  const [modalInitialTab, setModalInitialTab] = useState('details');
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [reloadTrigger, setReloadTrigger] = useState(0);
 
@@ -160,7 +163,7 @@ const handleStatusUpdate = async (customerId, status, rejectionReason, password)
                   Email
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Phone
+                  Live Presence & Cart
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Status
@@ -208,10 +211,38 @@ const handleStatusUpdate = async (customerId, status, rejectionReason, password)
                       </div>
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-900">
-                      {customer.businessEmail}
+                      <div>{customer.businessEmail}</div>
+                      <div className="text-xs text-gray-500">{customer.phone}</div>
                     </td>
-                    <td className="px-6 py-4 text-sm text-gray-900">
-                      {customer.phone}
+                    <td className="px-6 py-4 text-sm">
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-1.5">
+                          {customer.isOnline ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                              Online
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs text-gray-500 bg-gray-100">
+                              <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
+                              Offline
+                            </span>
+                          )}
+
+                          {customer.cartCount > 0 && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                              <ShoppingCartIcon className="w-3 h-3 text-amber-600" />
+                              {customer.cartCount} in cart
+                            </span>
+                          )}
+                        </div>
+
+                        {customer.lastActiveAt && (
+                          <span className="text-[11px] text-gray-400">
+                            Active {formatDistanceToNow(parseISO(customer.lastActiveAt))} ago
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center">
@@ -225,24 +256,39 @@ const handleStatusUpdate = async (customerId, status, rejectionReason, password)
                       {format(parseISO(customer.createdAt), 'MMM dd, yyyy')}
                     </td>
                     <td className="px-6 py-4 text-sm font-medium">
-                      <div className="flex items-center space-x-2">
+                      <div className="flex items-center space-x-3">
                         <button
                           onClick={() => {
                             setSelectedCustomer(customer);
+                            setModalInitialTab('details');
                             setShowDetailModal(true);
                           }}
-                          className="text-[#C08237] hover:text-[#A56B2C] flex items-center"
+                          className="text-[#C08237] hover:text-[#A56B2C] flex items-center text-xs font-semibold"
                         >
                           <EyeIcon className="h-4 w-4 mr-1" />
-                          View
+                          Details
                         </button>
+
+                        <button
+                          onClick={() => {
+                            setSelectedCustomer(customer);
+                            setModalInitialTab('activity');
+                            setShowDetailModal(true);
+                          }}
+                          className="text-blue-600 hover:text-blue-800 flex items-center text-xs font-semibold"
+                          title="View Live Navigation & Cart Journey"
+                        >
+                          <GlobeAltIcon className="h-4 w-4 mr-1" />
+                          Journey
+                        </button>
+
                         {customer.status === 'pending' && (
                           <button
                             onClick={() => {
                               setSelectedCustomer(customer);
                               setShowStatusModal(true);
                             }}
-                            className="text-blue-600 hover:text-blue-800"
+                            className="text-emerald-600 hover:text-emerald-800 text-xs font-semibold"
                           >
                             Review
                           </button>
@@ -295,6 +341,7 @@ const handleStatusUpdate = async (customerId, status, rejectionReason, password)
           <CustomerDetailModal
             customer={selectedCustomer}
             isOpen={showDetailModal}
+            initialTab={modalInitialTab}
             onClose={() => {
               setShowDetailModal(false);
               setSelectedCustomer(null);

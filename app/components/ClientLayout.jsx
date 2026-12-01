@@ -8,6 +8,7 @@ import ScrollToTop from "@/app/components/ScrollToTop";
 import TranslationProvider from "@/app/components/TranslationProvider";
 import LanguageLoader from "@/app/components/LanguageLoader";
 import ExhibitionPopup from "@/components/ExhibitionPopup";
+import CustomerActivityTracker from "@/app/components/CustomerActivityTracker";
 
 export default function ClientLayout({ children }) {
   const pathname = usePathname();
@@ -20,6 +21,9 @@ export default function ClientLayout({ children }) {
 
   return (
     <TranslationProvider>
+      <Suspense fallback={null}>
+        <CustomerActivityTracker />
+      </Suspense>
       <ScrollToTop />
       <LanguageLoader />
       {/* <ExhibitionPopup /> */}

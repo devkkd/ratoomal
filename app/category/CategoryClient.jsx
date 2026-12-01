@@ -1397,15 +1397,11 @@ const CategoryPage = () => {
                                                                     onClick={(e) => {
                                                                         e.preventDefault();
                                                                         e.stopPropagation();
-                                                                        if (!isLoggedIn) {
-                                                                            router.push('/login');
-                                                                            return;
-                                                                        }
                                                                         
-                                                                        const quantityInput = e.target.parentElement.parentElement.querySelector('input[type="number"]');
+                                                                        const quantityInput = e.currentTarget.parentElement?.querySelector('input[type="number"]');
                                                                         const quantity = parseInt(quantityInput?.value) || 1;
                                                                         
-                                                                        addToCart(product, ['3'], quantity);
+                                                                        addToCart(product, ['3"'], quantity);
                                                                         
                                                                         showNotification('Product added to inquiry cart!', 'cart');
                                                                     }}
@@ -1582,15 +1578,11 @@ const CategoryPage = () => {
                                                         onClick={(e) => {
                                                             e.preventDefault();
                                                             e.stopPropagation();
-                                                            if (!isLoggedIn) {
-                                                                router.push('/login');
-                                                                return;
-                                                            }
                                                             
-                                                            const quantityInput = e.target.parentElement.parentElement.querySelector('input[type="number"]');
+                                                            const quantityInput = e.currentTarget.parentElement?.querySelector('input[type="number"]');
                                                             const quantity = parseInt(quantityInput?.value) || 1;
                                                             
-                                                            addToCart(product, ['3'], quantity);
+                                                            addToCart(product, ['3"'], quantity);
                                                             
                                                             showNotification('Product added to inquiry cart!', 'cart');
                                                         }}

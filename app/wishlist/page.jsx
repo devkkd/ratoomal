@@ -203,8 +203,7 @@ export default function WishlistPage() {
                       onClick={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        if (!isLoggedIn) { router.push('/login'); return; }
-                        addToCart(product, ['3'], 1);
+                        addToCart(product, ['3"'], 1);
                         showNotification('Product added to inquiry cart!', 'cart');
                       }}
                       className="w-full my-2 py-2 bg-[#C08237] text-white text-xs font-medium rounded-md hover:bg-[#9C774A] transition-colors flex items-center justify-center gap-1"

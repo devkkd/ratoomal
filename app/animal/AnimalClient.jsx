@@ -822,19 +822,11 @@ const AnimalPage = () => {
                                                     <button
                                                         onClick={(e) => {
                                                             e.stopPropagation();
-                                                            if (!isLoggedIn) {
-                                                                router.push('/login');
-                                                                return;
-                                                            }
                                                             
-                                                            // Add to inquiry cart with only 3-inch size by default
-                                                            const quantityInput = e.target.parentElement.parentElement.querySelector('input[type="number"]');
+                                                            const quantityInput = e.currentTarget.parentElement?.querySelector('input[type="number"]');
                                                             const quantity = parseInt(quantityInput?.value) || 1;
                                                             
-                                                            // Add to cart with only 3-inch size
-                                                            addToCart(product, ['3'], quantity);
-                                                            
-                                                            // Show notification
+                                                            addToCart(product, ['3"'], quantity);
                                                             showNotification('Product added to inquiry cart!', 'cart');
                                                         }}
                                                         className="w-full py-2 bg-[#C08237] text-white text-xs font-medium rounded-md hover:bg-[#9C774A] transition-colors flex items-center justify-center gap-1"

@@ -18,7 +18,37 @@ export async function POST(request) {
       );
     }
 
-    const { fileName, fileType, folder = "products" } = await request.json();
+    const body = await request.json();
+
+    // Support batch presigned URL generation for fast multi-file uploads
+    if (Array.isArray(body.files) && body.files.length > 0) {
+      const results = await Promise.all(
+        body.files.map(async (f) => {
+          const folder = f.folder || "products";
+          const timestamp = Date.now();
+          const randomSuffix = Math.random().toString(36).substring(2, 7);
+          const safeName = (f.fileName || "file").replace(/[^a-zA-Z0-9._-]/g, "_");
+          const uniqueName = `${timestamp}_${randomSuffix}_${safeName}`;
+          const presignedUrl = await generatePresignedUrl(uniqueName, f.fileType || "application/octet-stream", folder);
+          const publicUrl = `${process.env.CLOUDFLARE_R2_PUBLIC_URL}/${folder}/${uniqueName}`;
+          return {
+            id: f.id || f.fileName,
+            fileName: f.fileName,
+            fileType: f.fileType,
+            uniqueName,
+            presignedUrl,
+            publicUrl,
+          };
+        })
+      );
+
+      return NextResponse.json({
+        success: true,
+        items: results,
+      });
+    }
+
+    const { fileName, fileType, folder = "products" } = body;
 
     if (!fileName || !fileType) {
       return NextResponse.json(

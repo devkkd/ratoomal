@@ -96,7 +96,8 @@ const Header = () => {
   const { wishlist, initialize } = useWishlistStore();
 
   // Get inquiry cart from Zustand store
-  const { getCartCount, initialize: initializeCart } = useInquiryCartStore();
+  const { cart, getCartCount, initialize: initializeCart } = useInquiryCartStore();
+  const cartCount = isClient && Array.isArray(cart) ? cart.length : 0;
 
   // Manual individual category links - HIDDEN as requested
   const manualCategoryLinks = [];
@@ -506,12 +507,25 @@ font-family: "Mona Sans", sans-serif !important;
 
         {/* Mobile Right Icons */}
         <div className="lg:hidden flex items-center gap-2">
-          <Link href="/wishlist" className="relative">
-            <div className="hdr-icon-btn p-2 flex items-center justify-center w-9 h-9 border rounded-full border-[#C08237] bg-transparent hover:bg-[#C08237] group cursor-pointer">
+          {/* Inquiry Cart Icon */}
+          <Link href="/inquiry-cart" className="relative" title="Inquiry Cart">
+            <div className="hdr-icon-btn p-2 flex items-center justify-center w-9 h-9 border rounded-full border-[#C08237] bg-transparent hover:bg-[#C08237] group cursor-pointer transition-colors">
+              <ShoppingBag size={16} className="text-[#C08237] group-hover:text-white transition-colors" />
+            </div>
+            {cartCount > 0 && (
+              <span className="absolute -top-1 -right-1 bg-[#C08237] text-white text-[10px] font-bold rounded-full h-4 w-4 flex items-center justify-center min-w-[16px] shadow-sm">
+                {cartCount > 99 ? '99+' : cartCount}
+              </span>
+            )}
+          </Link>
+
+          {/* Wishlist Icon */}
+          <Link href="/wishlist" className="relative" title="Wishlist">
+            <div className="hdr-icon-btn p-2 flex items-center justify-center w-9 h-9 border rounded-full border-[#C08237] bg-transparent hover:bg-[#C08237] group cursor-pointer transition-colors">
               <Heart size={16} className="text-[#C08237] group-hover:text-white transition-colors" />
             </div>
             {isClient && wishlist && wishlist.length > 0 && (
-              <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-bold rounded-full h-4 w-4 flex items-center justify-center min-w-[16px]">
+              <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-bold rounded-full h-4 w-4 flex items-center justify-center min-w-[16px] shadow-sm">
                 {wishlist.length > 99 ? '99+' : wishlist.length}
               </span>
             )}
@@ -665,13 +679,25 @@ font-family: "Mona Sans", sans-serif !important;
         </div>
 
         {/* Wishlist */}
-        <Link href="/wishlist" className="hidden lg:flex items-center relative shrink-0">
-          <div className="hdr-icon-btn p-2 flex items-center justify-center w-10 h-10 border rounded-full border-[#C08237] bg-transparent hover:bg-[#C08237] group cursor-pointer">
+        <Link href="/wishlist" className="hidden lg:flex items-center relative shrink-0" title="Wishlist">
+          <div className="hdr-icon-btn p-2 flex items-center justify-center w-10 h-10 border rounded-full border-[#C08237] bg-transparent hover:bg-[#C08237] group cursor-pointer transition-colors">
             <Heart size={18} className="text-[#C08237] group-hover:text-white transition-colors" />
           </div>
           {isClient && wishlist && wishlist.length > 0 && (
-            <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center min-w-[20px]">
+            <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center min-w-[20px] shadow-sm">
               {wishlist.length > 99 ? '99+' : wishlist.length}
+            </span>
+          )}
+        </Link>
+
+        {/* Inquiry Cart */}
+        <Link href="/inquiry-cart" className="hidden lg:flex items-center relative shrink-0" title="Inquiry Cart">
+          <div className="hdr-icon-btn p-2 flex items-center justify-center w-10 h-10 border rounded-full border-[#C08237] bg-transparent hover:bg-[#C08237] group cursor-pointer transition-colors">
+            <ShoppingBag size={18} className="text-[#C08237] group-hover:text-white transition-colors" />
+          </div>
+          {cartCount > 0 && (
+            <span className="absolute -top-1 -right-1 bg-[#C08237] text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center min-w-[20px] shadow-sm">
+              {cartCount > 99 ? '99+' : cartCount}
             </span>
           )}
         </Link>
@@ -1220,9 +1246,9 @@ font-family: "Mona Sans", sans-serif !important;
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4m0 0L7 13m0 0l-1.5 6M7 13l-1.5-6M17 21a2 2 0 100-4 2 2 0 000 4zM9 21a2 2 0 100-4 2 2 0 000 4z" />
                       </svg>
                       INQUIRY CART
-                      {getCartCount() > 0 && (
+                      {cartCount > 0 && (
                         <span className="absolute -top-1 -right-1 bg-[#C08237] text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center min-w-[20px] shadow-md">
-                          {getCartCount() > 99 ? '99+' : getCartCount()}
+                          {cartCount > 99 ? '99+' : cartCount}
                         </span>
                       )}
                     </button>

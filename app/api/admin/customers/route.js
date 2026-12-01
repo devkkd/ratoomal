@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import User from '@/models/User';
+import CustomerActivity from '@/models/CustomerActivity';
 import connectDB from '@/lib/db';
 import { adminAuth } from '../middleware/adminAuth';
 
@@ -51,10 +52,48 @@ export async function GET(request) {
       .sort({ [sortBy]: sortOrder === 'desc' ? -1 : 1 })
       .skip(skip)
       .limit(limit);
+
+    // Attach real-time online status and navigation activity
+    const threeMinutesAgo = new Date(Date.now() - 3 * 60 * 1000);
+    const userIds = customers.map(c => c._id);
+    const userEmails = customers.map(c => c.businessEmail?.toLowerCase()).filter(Boolean);
+
+    const recentActivities = await CustomerActivity.find({
+      $or: [
+        { user: { $in: userIds } },
+        { userEmail: { $in: userEmails } }
+      ]
+    }).sort({ lastActiveAt: -1 });
+
+    const activityByUserId = new Map();
+    const activityByEmail = new Map();
+
+    recentActivities.forEach(act => {
+      if (act.user && !activityByUserId.has(act.user.toString())) {
+        activityByUserId.set(act.user.toString(), act);
+      }
+      if (act.userEmail && !activityByEmail.has(act.userEmail)) {
+        activityByEmail.set(act.userEmail, act);
+      }
+    });
+
+    const enrichedCustomers = customers.map(c => {
+      const plain = c.toObject();
+      const act = activityByUserId.get(c._id.toString()) || activityByEmail.get(c.businessEmail?.toLowerCase());
+      const isOnline = Boolean(act && new Date(act.lastActiveAt) >= threeMinutesAgo);
+      return {
+        ...plain,
+        isOnline,
+        lastActiveAt: act?.lastActiveAt || null,
+        sessionStartedAt: act?.sessionStartedAt || null,
+        currentPage: act?.currentPage || null,
+        cartCount: act?.cartCount || act?.currentCart?.length || 0,
+      };
+    });
     
     return NextResponse.json({
       success: true,
-      data: customers,
+      data: enrichedCustomers,
       pagination: {
         page,
         limit,

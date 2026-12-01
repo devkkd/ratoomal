@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Trash2, Plus, Minus, ShoppingCart, Send, X, Edit3, Package, ChevronDown, Upload } from 'lucide-react';
 import { useInquiryCartStore } from '@/store/inquiryCartStore';
@@ -66,13 +67,6 @@ const InquiryCartPage = () => {
     }
   }, [initialize]);
 
-  // Redirect to login if not authenticated
-  useEffect(() => {
-    if (isClient && !isLoggedIn) {
-      router.push('/login?redirect=/inquiry-cart');
-    }
-  }, [isLoggedIn, isClient, router]);
-
   const handleQuantityChange = (cartItemId, change) => {
     const item = cart.find(item => item.id === cartItemId);
     if (item) {
@@ -106,6 +100,11 @@ const InquiryCartPage = () => {
 
   const handleInquirySubmit = async (e) => {
     e.preventDefault();
+
+    if (!isLoggedIn) {
+      router.push('/login?redirect=/inquiry-cart');
+      return;
+    }
     
     if (!validateForm()) {
       return;
@@ -183,18 +182,6 @@ const InquiryCartPage = () => {
   // Don't render anything until client-side hydration is complete
   if (!isClient) {
     return null;
-  }
-
-  // Show loading or redirect message if not logged in
-  if (!isLoggedIn) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-[#bf8e44] mx-auto"></div>
-          <p className="mt-4 text-gray-600">Redirecting to login...</p>
-        </div>
-      </div>
-    );
   }
 
   if (cart.length === 0) {
@@ -422,6 +409,24 @@ const InquiryCartPage = () => {
       <div className="min-h-screen bg-[#FFF6EB] py-8">
         <div className="max-w-7xl mx-auto px-6 md:px-12">
           <h1 className="text-3xl playfair font-bold text-center text-gray-900 mb-8">Inquiry Cart</h1>
+
+          {!isLoggedIn && (
+            <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-center gap-3">
+                <span className="w-8 h-8 rounded-full bg-amber-500 text-white font-bold flex items-center justify-center shrink-0 text-sm">
+                  ℹ
+                </span>
+                <p className="text-xs sm:text-sm text-amber-900 font-medium">
+                  Products are saved in your inquiry cart! Please login or sign up to submit your inquiry.
+                </p>
+              </div>
+              <Link href="/login?redirect=/inquiry-cart" className="shrink-0">
+                <button type="button" className="px-5 py-2 bg-[#C08237] text-white text-xs font-bold rounded-lg hover:bg-[#a66f2e] transition-colors whitespace-nowrap shadow-sm">
+                  Login to Submit
+                </button>
+              </Link>
+            </div>
+          )}
           
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             {/* Left Side - Products */}

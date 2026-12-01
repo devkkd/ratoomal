@@ -43,11 +43,6 @@ const ProductCard = ({
   // Handle add to inquiry cart
   const handleAddToInquiry = (e) => {
     e.stopPropagation();
-    
-    if (!isLoggedIn) {
-      router.push('/login');
-      return;
-    }
 
     if (!product) return;
 
@@ -69,11 +64,6 @@ const ProductCard = ({
   // Handle wishlist toggle
   const handleWishlistToggle = (e) => {
     e.stopPropagation();
-    
-    if (!isLoggedIn) {
-      router.push('/login');
-      return;
-    }
 
     if (!product) return;
 

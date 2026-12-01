@@ -88,6 +88,7 @@ const nextConfig = {
   
   // Configure external image domains
   images: {
+    qualities: [75, 85],
     remotePatterns: [
       {
         protocol: 'https',

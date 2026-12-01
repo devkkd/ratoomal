@@ -5,223 +5,327 @@ import Product from "@/models/Product";
 import Category from "@/models/Category";
 import SubCategory from "@/models/SubCategory";
 
+export const maxDuration = 180; // 3 minutes timeout for large bulk uploads
+export const dynamic = "force-dynamic";
+
+// Helper to normalize product codes for flexible matching
+const normalizeCode = (code) => {
+  if (!code) return "";
+  return code.toString().trim().toUpperCase().replace(/[\s_-]+/g, "");
+};
+
+// Helper to parse comma-separated lists
+const parseArray = (value) => {
+  if (!value) return [];
+  if (Array.isArray(value)) return value.map(v => v.toString().trim()).filter(Boolean);
+  return value
+    .toString()
+    .split(",")
+    .map(item => item.trim())
+    .filter(item => item.length > 0);
+};
+
+// Helper to parse sizes (handles dimensions and inches)
+const parseSizes = (value) => {
+  if (!value) return [];
+  if (Array.isArray(value)) return value.map(v => v.toString().trim()).filter(Boolean);
+  let str = value.toString().trim();
+  str = str.replace(/[""]/g, '"');
+  const byComma = str.split(/[,/]/).map(s => s.trim()).filter(Boolean);
+  const result = [];
+  for (const chunk of byComma) {
+    if (/\d+x\d+/i.test(chunk)) {
+      result.push(chunk);
+      continue;
+    }
+    const tokens = chunk.match(/\d+(?:\.\d+)?(?:"|''|inch| inch)?/gi);
+    if (tokens && tokens.length > 1) {
+      tokens.forEach(t => result.push(t.trim()));
+    } else {
+      result.push(chunk);
+    }
+  }
+  return result.filter(Boolean);
+};
+
 export async function POST(request) {
   console.log("📥 Bulk upload API called");
   
   try {
-    // Connect to database
     await connectDB();
     console.log("✅ Database connected");
 
-    // Get the uploaded file
-    const formData = await request.formData();
-    const file = formData.get("file");
+    const contentType = request.headers.get("content-type") || "";
+    let rawItems = [];
+    let mediaMap = {};
+    let updateExisting = true;
 
-    if (!file) {
-      console.log("❌ No file provided");
+    // Mode 1: JSON payload (frontend already parsed or matched products)
+    if (contentType.includes("application/json")) {
+      const body = await request.json();
+      rawItems = body.products || [];
+      mediaMap = body.mediaMap || {};
+      if (body.updateExisting !== undefined) updateExisting = Boolean(body.updateExisting);
+    } else {
+      // Mode 2: FormData with Excel file
+      const formData = await request.formData();
+      const file = formData.get("file");
+      const mediaMapStr = formData.get("mediaMap");
+      if (mediaMapStr) {
+        try {
+          mediaMap = JSON.parse(mediaMapStr);
+        } catch (e) {
+          console.warn("Could not parse mediaMap string:", e.message);
+        }
+      }
+      if (formData.has("updateExisting")) {
+        updateExisting = formData.get("updateExisting") === "true";
+      }
+
+      if (!file) {
+        return NextResponse.json(
+          { success: false, message: "Please provide an Excel file or products list" },
+          { status: 400 }
+        );
+      }
+
+      console.log(`📄 Processing file: ${file.name} (${file.size} bytes)`);
+      const buffer = Buffer.from(await file.arrayBuffer());
+      const workbook = XLSX.read(buffer, { type: "buffer" });
+      const sheetName = workbook.SheetNames[0];
+      const sheet = workbook.Sheets[sheetName];
+      rawItems = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+    }
+
+    if (!Array.isArray(rawItems) || rawItems.length === 0) {
       return NextResponse.json(
-        { 
-          success: false, 
-          message: "Please upload an Excel file" 
-        },
+        { success: false, message: "No rows found to process" },
         { status: 400 }
       );
     }
 
-    console.log(`📄 Processing file: ${file.name} (${file.size} bytes)`);
+    console.log(`📊 Processing ${rawItems.length} rows...`);
 
-    // Read Excel file
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const workbook = XLSX.read(buffer, { type: "buffer" });
-    
-    // Get first sheet
-    const sheetName = workbook.SheetNames[0];
-    const sheet = workbook.Sheets[sheetName];
-    const rows = XLSX.utils.sheet_to_json(sheet);
-    
-    console.log(`📊 Found ${rows.length} rows in Excel file`);
+    // Cache categories and subcategories in memory to avoid repeated DB lookups
+    const categoriesCache = new Map();
+    const subCategoriesCache = new Map();
+
+    const allCategories = await Category.find({});
+    for (const cat of allCategories) {
+      categoriesCache.set(cat.name.trim().toLowerCase(), cat);
+    }
+
+    const allSubCategories = await SubCategory.find({});
+    for (const sub of allSubCategories) {
+      const key = `${sub.category.toString()}_${sub.name.trim().toLowerCase()}`;
+      subCategoriesCache.set(key, sub);
+    }
+
+    // Build normalized media lookup map
+    const normalizedMediaMap = new Map();
+    if (mediaMap && typeof mediaMap === "object") {
+      for (const [codeKey, mediaData] of Object.entries(mediaMap)) {
+        normalizedMediaMap.set(normalizeCode(codeKey), mediaData);
+      }
+    }
 
     const results = {
-      success: [],
-      errors: [],
-      total: rows.length
+      created: 0,
+      updated: 0,
+      failed: [],
+      items: [],
+      total: rawItems.length
     };
 
-    // Process each row
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const rowNumber = i + 2; // Excel rows start from 2 (header is row 1)
+    for (let i = 0; i < rawItems.length; i++) {
+      const row = rawItems[i];
+      const rowNumber = i + 2;
 
       try {
-        console.log(`🔍 Processing row ${rowNumber}: ${row["Product Name*"] || row["Product Name"] || "Unnamed"}`);
-
-        // Check required fields - handle both with and without asterisk
-        const productCode = (row["Product Code*"] || row["Product Code"] || "").toString().trim();
-        // Product Name is optional — falls back to Product Code if blank
-        const productName = (row["Product Name*"] || row["Product Name"] || productCode).toString().trim();
-        // Price is optional — defaults to 0
-        const price = row["Price*"] || row["Price"] || 0;
-        const category = row["Category*"] || row["Category"];
-        const thumbnail = row["Thumbnail URL*"] || row["Thumbnail URL"];
-
-        // Only Product Code and Category are truly required
-        const missingFields = [];
-        if (!productCode) missingFields.push("Product Code");
-        if (!category) missingFields.push("Category");
-        if (missingFields.length > 0) {
-          throw new Error(`Missing required fields: ${missingFields.join(", ")}`);
+        const productCodeRaw = (row["Product Code*"] || row["Product Code"] || row.code || "").toString().trim();
+        if (!productCodeRaw) {
+          throw new Error("Missing required field: Product Code");
         }
+        const productCode = productCodeRaw.toUpperCase();
+        const normCode = normalizeCode(productCode);
 
-        // Find category
-        const categoryName = category.toString().trim();
-        const categoryDoc = await Category.findOne({
-          name: new RegExp(`^${categoryName}$`, "i"),
-        });
+        const productName = (row["Product Name*"] || row["Product Name"] || row.name || productCode).toString().trim();
+        const categoryName = (row["Category*"] || row["Category"] || row.categoryName || row.category || "General").toString().trim();
+        const price = parseFloat(row["Price*"] || row["Price"] || row.price || 0) || 0;
+        const moq = parseInt(row["MOQ"] || row.moq || 1, 10) || 1;
 
+        // Find or create Category
+        const catKey = categoryName.toLowerCase();
+        let categoryDoc = categoriesCache.get(catKey);
         if (!categoryDoc) {
-          throw new Error(`Category "${categoryName}" not found. Please create it first.`);
-        }
-
-        // Find sub-category if provided
-        let subCategoryDoc = null;
-        const subCategoryName = row["Sub Category"] || row["SubCategory"];
-        if (subCategoryName) {
-          const subCatName = subCategoryName.toString().trim();
-          subCategoryDoc = await SubCategory.findOne({
-            name: new RegExp(`^${subCatName}$`, "i"),
-            category: categoryDoc._id,
-          });
-        }
-
-        // Parse arrays (comma separated) — handles inch marks and extra spaces
-        const parseArray = (value) => {
-          if (!value) return [];
-          const str = value.toString().trim();
-          // If the whole value looks like a single string with commas, split it
-          return str
-            .split(",")
-            .map(item => item.trim())
-            .filter(item => item.length > 0);
-        };
-
-        // Parse sizes specifically — handles missing commas like `4" 5"` → `4"`, `5"`
-        // Dimension sizes like `6x5x3` are kept as-is
-        const parseSizes = (value) => {
-          if (!value) return [];
-          let str = value.toString().trim();
-          str = str.replace(/[""]/g, '"');
-          const byComma = str.split(/[,/]/).map(s => s.trim()).filter(Boolean);
-          const result = [];
-          for (const chunk of byComma) {
-            // Keep dimension sizes (6x5x3) as-is
-            if (/\d+x\d+/i.test(chunk)) {
-              result.push(chunk);
-              continue;
-            }
-            const tokens = chunk.match(/\d+(?:\.\d+)?(?:"|''|inch| inch)?/gi);
-            if (tokens && tokens.length > 1) {
-              tokens.forEach(t => result.push(t.trim()));
-            } else {
-              result.push(chunk);
-            }
+          categoryDoc = await Category.findOne({ name: new RegExp(`^${categoryName}$`, "i") });
+          if (!categoryDoc) {
+            categoryDoc = await Category.create({ name: categoryName, isActive: true });
           }
-          return result.filter(Boolean);
-        };
+          categoriesCache.set(catKey, categoryDoc);
+        }
 
-        // Create product object
-        const slugBase = productName.toString()
+        // Find or create SubCategory if specified
+        let subCategoryDoc = null;
+        const subCatNameRaw = (row["Sub Category"] || row["SubCategory"] || row.subCategoryName || row.subCategory || "").toString().trim();
+        if (subCatNameRaw) {
+          const subKey = `${categoryDoc._id.toString()}_${subCatNameRaw.toLowerCase()}`;
+          subCategoryDoc = subCategoriesCache.get(subKey);
+          if (!subCategoryDoc) {
+            subCategoryDoc = await SubCategory.findOne({
+              name: new RegExp(`^${subCatNameRaw}$`, "i"),
+              category: categoryDoc._id,
+            });
+            if (!subCategoryDoc) {
+              subCategoryDoc = await SubCategory.create({
+                name: subCatNameRaw,
+                category: categoryDoc._id,
+              });
+            }
+            subCategoriesCache.set(subKey, subCategoryDoc);
+          }
+        }
+
+        // Auto-match media from mediaMap if available
+        const matchedMedia = normalizedMediaMap.get(normCode) || {};
+
+        // Thumbnail priority: direct row field -> matched media thumbnail -> first image in matched media -> empty
+        let thumbnail = (row.thumbnail || row["Thumbnail URL*"] || row["Thumbnail URL"] || "").toString().trim();
+        if (thumbnail.includes("your-cloud")) {
+          thumbnail = "";
+        }
+        if (!thumbnail && matchedMedia.thumbnail) {
+          thumbnail = matchedMedia.thumbnail;
+        }
+
+        // Gallery Images priority: direct row field + matched media images
+        let images = parseArray(row.images || row["Image URLs (comma separated)"] || row["Image URLs"]);
+        images = images.filter(url => !url.includes("your-cloud"));
+        if (Array.isArray(matchedMedia.images) && matchedMedia.images.length > 0) {
+          const combined = new Set([...images, ...matchedMedia.images]);
+          images = Array.from(combined);
+        }
+
+        // If no thumbnail yet, use the first image from gallery
+        if (!thumbnail && images.length > 0) {
+          thumbnail = images[0];
+        }
+
+        // Video URL priority: direct row field -> matched media video
+        let video360 = (row.video360 || row["Video URL"] || "").toString().trim();
+        if (video360.includes("your-cloud")) {
+          video360 = "";
+        }
+        if (!video360 && matchedMedia.video360) {
+          video360 = matchedMedia.video360;
+        }
+
+        // Slug generation
+        const slugBase = productName
           .toLowerCase()
           .replace(/[^a-z0-9\s-]/g, "")
           .replace(/\s+/g, "-")
           .replace(/-+/g, "-")
           .trim();
-        const slug = `${slugBase}-${productCode.toString().toLowerCase()}`;
+        const slug = `${slugBase}-${productCode.toLowerCase()}`;
 
         const productData = {
-          name: productName.toString(),
-          code: productCode.toString().toUpperCase(),
+          name: productName,
+          code: productCode,
           slug,
-          price: price ? parseFloat(price) : 0,
-          moq: parseInt(row["MOQ"] || 1),
+          price,
+          moq,
           category: categoryDoc._id,
           subCategory: subCategoryDoc?._id || null,
-          thumbnail: (thumbnail && !thumbnail.includes("your-cloud")) ? thumbnail.toString() : "",
-          images: parseArray(row["Image URLs (comma separated)"] || row["Image URLs"]).filter(url => !url.includes("your-cloud")),
-          video360: row["Video URL"]?.toString() || "",
-          services: parseArray(row["Services (comma separated)"] || row["Services"]),
-          features: parseArray(row["Features (comma separated)"] || row["Features"]),
-          sizes: parseSizes(row["Sizes (comma separated)"] || row["Sizes"]),
-          material: row["Material"]?.toString() || "Plastic",
-          availability: row["Availability"]?.toString() || "In Stock",
-          description: row["Description"]?.toString() || "",
-          shortDescription: row["Short Description"]?.toString() || "",
-          godName: row["God Name"]?.toString() || "",
-          color: row["Color"]?.toString() || "",
-          suitableFor: row["Suitable For"]?.toString() || "",
-          usage: row["Usage"]?.toString() || "",
-          posture: row["Posture"]?.toString() || "",
-          baseShape: row["Base Shape"]?.toString() || "",
-          finish: row["Finish"]?.toString() || "",
-          appearance: row["Appearance"]?.toString() || "",
-          careInstruction: row["Care Instruction"]?.toString() || "",
-          assemblyRequired: row["Assembly Required"]?.toString() || "",
-          productType: row["Product Type"]?.toString() || ""
+          thumbnail,
+          images,
+          video360,
+          services: parseArray(row["Services (comma separated)"] || row["Services"] || row.services),
+          features: parseArray(row["Features (comma separated)"] || row["Features"] || row.features),
+          sizes: parseSizes(row["Sizes (comma separated)"] || row["Sizes"] || row.sizes),
+          material: (row["Material"] || row.material || "Wood").toString().trim(),
+          availability: (row["Availability"] || row.availability || "In Stock").toString().trim(),
+          description: (row["Description"] || row.description || "").toString().trim(),
+          shortDescription: (row["Short Description"] || row.shortDescription || "").toString().trim(),
+          godName: (row["God Name"] || row.godName || "").toString().trim(),
+          color: (row["Color"] || row.color || "").toString().trim(),
+          suitableFor: (row["Suitable For"] || row.suitableFor || "").toString().trim(),
+          usage: (row["Usage"] || row.usage || "").toString().trim(),
+          posture: (row["Posture"] || row.posture || "").toString().trim(),
+          baseShape: (row["Base Shape"] || row.baseShape || "").toString().trim(),
+          finish: (row["Finish"] || row.finish || "").toString().trim(),
+          appearance: (row["Appearance"] || row.appearance || "").toString().trim(),
+          careInstruction: (row["Care Instruction"] || row.careInstruction || "").toString().trim(),
+          assemblyRequired: (row["Assembly Required"] || row.assemblyRequired || "").toString().trim(),
+          productType: (row["Product Type"] || row.productType || "").toString().trim(),
         };
 
-        console.log(`🔍 Row ${rowNumber} Sizes:`, {
-          rawSizes: row["Sizes (comma separated)"] || row["Sizes"],
-          parsedSizes: productData.sizes
-        });
+        // Check if product already exists
+        const existing = await Product.findOne({ code: productCode });
 
-        // Save to database
-        const product = await Product.create(productData);
-        results.success.push({
-          row: rowNumber,
-          productId: product._id,
-          name: product.name
-        });
+        if (existing) {
+          if (updateExisting) {
+            // Keep existing images/video if new ones weren't provided
+            if (!productData.thumbnail && existing.thumbnail) {
+              productData.thumbnail = existing.thumbnail;
+            }
+            if (productData.images.length === 0 && Array.isArray(existing.images) && existing.images.length > 0) {
+              productData.images = existing.images;
+            }
+            if (!productData.video360 && existing.video360) {
+              productData.video360 = existing.video360;
+            }
 
-        console.log(`✅ Row ${rowNumber}: Product "${product.name}" created successfully`);
+            await Product.updateOne({ _id: existing._id }, { $set: productData });
+            results.updated++;
+            results.items.push({ row: rowNumber, code: productCode, action: "updated", id: existing._id });
+          } else {
+            throw new Error(`Product with code "${productCode}" already exists.`);
+          }
+        } else {
+          const newDoc = await Product.create(productData);
+          results.created++;
+          results.items.push({ row: rowNumber, code: productCode, action: "created", id: newDoc._id });
+        }
 
-      } catch (error) {
-        const errorMessage = `Row ${rowNumber}: ${error.message}`;
-        results.errors.push(errorMessage);
-        console.error(`❌ ${errorMessage}`);
+      } catch (err) {
+        const errorMsg = `Row ${rowNumber}: ${err.message}`;
+        results.failed.push(errorMsg);
+        console.error(`❌ ${errorMsg}`);
       }
     }
 
-    // Return results
     const response = {
-      success: true,
-      created: results.success.length,
-      failed: results.errors, // Frontend expects this to be the array of errors
+      success: results.created > 0 || results.updated > 0,
+      created: results.created,
+      updated: results.updated,
+      failed: results.failed,
       total: results.total,
-      message: `Processed ${results.total} rows. ${results.success.length} created, ${results.errors.length} failed.`
+      message: `Processed ${results.total} products: ${results.created} created, ${results.updated} updated, ${results.failed.length} failed.`
     };
 
-    console.log("📊 Bulk upload completed:", response);
-    
+    console.log("📊 Bulk upload response:", response);
     return NextResponse.json(response);
 
   } catch (error) {
     console.error("💥 Bulk upload error:", error);
-    
     return NextResponse.json(
-      { 
-        success: false, 
-        message: "Failed to process bulk upload",
-        error: error.message 
-      },
+      { success: false, message: "Failed to process bulk upload", error: error.message },
       { status: 500 }
     );
   }
 }
 
-// Optional: GET method for testing
 export async function GET() {
   return NextResponse.json({
-    message: "Bulk Product Upload API",
-    instructions: "POST an Excel file with product data",
-    status: "active"
+    message: "Smart Bulk Product Upload API",
+    status: "active",
+    features: [
+      "Auto-matching media by Product Code",
+      "Folder & multi-file media upload",
+      "Presigned direct Cloudflare R2 uploads",
+      "Automatic category/subcategory creation",
+      "Safe upsert/update for existing products"
+    ]
   });
 }
