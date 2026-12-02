@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import connectDB from "@/lib/db";
 import Product from "@/models/Product";
+import { generateProductSlug } from "@/lib/productSlug";
 
 export async function GET(request, { params }) {
   try {
@@ -57,20 +58,30 @@ export async function PATCH(request, { params }) {
       }
     }
 
+    const existingBeforeUpdate = await Product.findById(id).select("slug previousSlugs").lean();
+
     const updated = await Product.findByIdAndUpdate(
       id,
       { $set: body },
       { new: true, runValidators: true }
     );
 
-    // If the update changed name or code but didn't supply a slug,
-    // regenerate the slug via a real save() so the pre-save hook fires.
-    if ((body.name || body.code) && !body.slug) {
-      const doc = await Product.findById(id);
-      if (doc) {
-        // Force slug regeneration
-        doc.slug = undefined;
-        await doc.save();
+    // If the update changed name or code (and didn't manually supply a slug),
+    // regenerate the clean SEO slug and preserve the old slug in previousSlugs.
+    if ((body.name || body.code) && !body.slug && updated) {
+      const nextSlug = generateProductSlug(updated.name, updated.code);
+      if (nextSlug && nextSlug !== updated.slug) {
+        const collision = await Product.findOne({ slug: nextSlug, _id: { $ne: id } }).select("_id").lean();
+        const finalSlug = collision ? `${nextSlug}-${id.toString().slice(-4)}` : nextSlug;
+        const oldSlug = existingBeforeUpdate?.slug;
+        const prevSet = new Set(existingBeforeUpdate?.previousSlugs || []);
+        if (oldSlug && oldSlug !== finalSlug) prevSet.add(oldSlug);
+
+        const doc = await Product.findByIdAndUpdate(
+          id,
+          { $set: { slug: finalSlug, previousSlugs: Array.from(prevSet) } },
+          { new: true }
+        );
         return NextResponse.json({ success: true, data: doc });
       }
     }

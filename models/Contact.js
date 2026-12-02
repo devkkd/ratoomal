@@ -88,6 +88,13 @@ const ContactSchema = new mongoose.Schema(
       type: String,
       enum: ['contact_page', 'home_page_bulk_section'],
       default: 'contact_page'
+    },
+
+    // Client IP for rate-limiting & spam tracking
+    ipAddress: {
+      type: String,
+      default: '',
+      index: true
     }
   },
   { 

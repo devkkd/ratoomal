@@ -281,7 +281,7 @@ export default function BlogClient() {
                   src={featuredBlog.coverImage || "/images/placeholder.png"}
                   alt={featuredBlog.title}
                   fill priority
-                  className="object-cover -z-20 transition-transform duration-700 group-hover:scale-105"
+                  className="object-contain -z-20 transition-transform duration-700 group-hover:scale-105"
                 />
                 {/* gradient */}
                 {/* <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/90 via-black/50 to-black/5" /> */}

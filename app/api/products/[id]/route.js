@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import Product from '@/models/Product';
 import connectDB from '@/lib/db';
 import jwt from 'jsonwebtoken';
+import { findProductByIdentifier } from '@/lib/productSlug';
 
 // Helper function to check authentication
 const checkAuth = (request) => {
@@ -64,19 +65,8 @@ export async function GET(request, { params }) {
     // Check if user is authenticated
     const isAuthenticated = checkAuth(request);
     
-    // Support both MongoDB _id and slug lookup
-    let product;
-    if (id.match(/^[0-9a-fA-F]{24}$/)) {
-      // MongoDB ObjectId
-      product = await Product.findById(id)
-        .populate('category', 'name _id')
-        .populate('subCategory', 'name _id');
-    } else {
-      // Slug lookup
-      product = await Product.findOne({ slug: id })
-        .populate('category', 'name _id')
-        .populate('subCategory', 'name _id');
-    }
+    // Support current slug, previousSlugs, MongoDB _id, code, and trailing-code lookup
+    const product = await findProductByIdentifier(Product, id, { populate: true });
     
     if (!product) {
       return NextResponse.json(
@@ -95,6 +85,7 @@ export async function GET(request, { params }) {
       // For non-authenticated users, show basic info but INCLUDE video360
       productData = {
         _id: product._id,
+        slug: product.slug,
         name: product.name,
         code: product.code,
         thumbnail: product.thumbnail,

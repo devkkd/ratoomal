@@ -4,6 +4,7 @@ import connectDB from "@/lib/db";
 import Product from "@/models/Product";
 import Category from "@/models/Category";
 import SubCategory from "@/models/SubCategory";
+import { generateProductSlug } from "@/lib/productSlug";
 
 export const maxDuration = 180; // 3 minutes timeout for large bulk uploads
 export const dynamic = "force-dynamic";
@@ -220,14 +221,8 @@ export async function POST(request) {
           video360 = matchedMedia.video360;
         }
 
-        // Slug generation
-        const slugBase = productName
-          .toLowerCase()
-          .replace(/[^a-z0-9\s-]/g, "")
-          .replace(/\s+/g, "-")
-          .replace(/-+/g, "-")
-          .trim();
-        const slug = `${slugBase}-${productCode.toLowerCase()}`;
+        // Slug generation (URL-safe, avoids code duplication)
+        const slug = generateProductSlug(productName, productCode);
 
         const productData = {
           name: productName,
@@ -275,6 +270,13 @@ export async function POST(request) {
             if (!productData.video360 && existing.video360) {
               productData.video360 = existing.video360;
             }
+
+            // Preserve old slug in previousSlugs if slug changed
+            const prevSlugs = new Set(Array.isArray(existing.previousSlugs) ? existing.previousSlugs : []);
+            if (existing.slug && existing.slug !== productData.slug) {
+              prevSlugs.add(existing.slug);
+            }
+            productData.previousSlugs = Array.from(prevSlugs);
 
             await Product.updateOne({ _id: existing._id }, { $set: productData });
             results.updated++;

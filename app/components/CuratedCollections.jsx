@@ -48,7 +48,7 @@ export default function CuratedCollections() {
                 {products.slice(0, 4).map((item) => (
                     <div 
                         key={item.id} 
-                        onClick={() => router.push(`/product/${item.id}`)}
+                        onClick={() => router.push(`/product/${item.slug || item.id}`)}
                         className="cursor-pointer w-full max-w-[480px] relative group flex flex-col h-full"
                     >
                         <div className="relative w-full h-[280px] sm:h-[330px] bg-gray-100 overflow-hidden rounded-2xl flex-shrink-0">

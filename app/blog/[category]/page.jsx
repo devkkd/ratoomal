@@ -8,7 +8,7 @@
  * new canonical URL: /blog/[category]/[country]/[slug]
  * If not found, return 404.
  */
-import { notFound, redirect } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import connectDB from "@/lib/db";
 import Blog from "@/models/Blog";
 
@@ -45,7 +45,7 @@ export default async function BlogLegacyRedirect({ params }) {
 
     const catSlug     = slugifyCategory(blog.category);
     const countrySlug = blog.country || "global";
-    redirect(`/blog/${catSlug}/${countrySlug}/${blog.slug}`);
+    permanentRedirect(`/blog/${catSlug}/${countrySlug}/${blog.slug}`);
   } catch (err) {
     if (err?.digest?.startsWith("NEXT_REDIRECT")) throw err;
     notFound();

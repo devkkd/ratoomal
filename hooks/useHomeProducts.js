@@ -8,6 +8,7 @@ let fetchPromise = null;
 function mapProduct(p) {
   return {
     id: p._id,
+    slug: p.slug || p._id,
     name: p.name || "Unnamed Product",
     code: p.code || "",
     img: p.thumbnail || p.images?.[0] || "/images/placeholder.png",

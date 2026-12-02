@@ -1,66 +1,69 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Product from '@/models/Product';
-import jwt from 'jsonwebtoken';
+import { adminAuth } from '../middleware/adminAuth';
+import { generateProductSlug } from '@/lib/productSlug';
 
-// Helper: generate slug from product name + code (same logic as model pre-save)
-function generateSlug(name, code) {
-  return (
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9\s-]/g, '')
-      .replace(/\s+/g, '-')
-      .replace(/-+/g, '-')
-      .trim() +
-    '-' +
-    code.toLowerCase()
-  );
-}
-
-// Admin-only: backfill slugs for products that don't have one yet
+// Admin-only: backfill & repair invalid/stale slugs while preserving previousSlugs for 308 redirects
 export async function POST(request) {
   try {
-    // Auth check — must be admin
-    const token = request.cookies.get('token')?.value;
-    if (!token) {
-      return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+    const authResult = await adminAuth();
+    if (authResult.error) {
+      return authResult.error;
     }
-    jwt.verify(token, process.env.JWT_SECRET);
 
     await connectDB();
 
-    // Find all products without a slug
-    const productsWithoutSlug = await Product.find({
-      $or: [{ slug: null }, { slug: '' }, { slug: { $exists: false } }],
-    })
-      .select('_id name code slug')
-      .lean();
+    const { searchParams } = new URL(request.url);
+    const fixAll = searchParams.get('fixAll') === 'true';
 
-    if (productsWithoutSlug.length === 0) {
-      return NextResponse.json({
-        success: true,
-        message: 'All products already have slugs.',
-        updated: 0,
-      });
-    }
+    const products = await Product.find({})
+      .select('_id name code slug previousSlugs')
+      .lean();
 
     let updated = 0;
     let skipped = 0;
     const errors = [];
 
-    for (const product of productsWithoutSlug) {
+    for (const product of products) {
       try {
-        const newSlug = generateSlug(product.name, product.code);
-
-        // Check for slug collision
-        const existing = await Product.findOne({ slug: newSlug, _id: { $ne: product._id } });
-        if (existing) {
-          // Append ObjectId suffix to make it unique
-          const uniqueSlug = newSlug + '-' + product._id.toString().slice(-6);
-          await Product.updateOne({ _id: product._id }, { $set: { slug: uniqueSlug } });
-        } else {
-          await Product.updateOne({ _id: product._id }, { $set: { slug: newSlug } });
+        if (!product.name || !product.code) {
+          skipped++;
+          continue;
         }
+
+        const expectedSlug = generateProductSlug(product.name, product.code);
+        const currentSlug = product.slug || '';
+        const needsFix =
+          !currentSlug ||
+          /[^a-z0-9-]/.test(currentSlug) ||
+          (fixAll && currentSlug !== expectedSlug);
+
+        if (!needsFix) {
+          skipped++;
+          continue;
+        }
+
+        const existing = await Product.findOne({
+          slug: expectedSlug,
+          _id: { $ne: product._id },
+        })
+          .select('_id')
+          .lean();
+
+        const finalSlug = existing
+          ? `${expectedSlug}-${product._id.toString().slice(-6)}`
+          : expectedSlug;
+
+        const prevSet = new Set(Array.isArray(product.previousSlugs) ? product.previousSlugs : []);
+        if (currentSlug && currentSlug !== finalSlug) {
+          prevSet.add(currentSlug);
+        }
+
+        await Product.updateOne(
+          { _id: product._id },
+          { $set: { slug: finalSlug, previousSlugs: Array.from(prevSet) } }
+        );
         updated++;
       } catch (err) {
         errors.push({ id: product._id, code: product.code, error: err.message });
@@ -70,8 +73,8 @@ export async function POST(request) {
 
     return NextResponse.json({
       success: true,
-      message: `Slug migration complete.`,
-      total: productsWithoutSlug.length,
+      message: 'Slug migration complete.',
+      total: products.length,
       updated,
       skipped,
       errors,

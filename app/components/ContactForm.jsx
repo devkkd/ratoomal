@@ -1,7 +1,8 @@
 "use client";
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { ChevronDown, Upload, ArrowRight, CheckCircle, AlertCircle } from 'lucide-react';
 import PhoneInput from './PhoneInput';
+import ReCaptchaBox, { RECAPTCHA_SITE_KEY } from './ReCaptchaBox';
 
 const ContactForm = () => {
   const [formData, setFormData] = useState({
@@ -22,6 +23,10 @@ const ContactForm = () => {
   const [submitMessage, setSubmitMessage] = useState('');
   const [uploadedFiles, setUploadedFiles] = useState([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
+  const [recaptchaToken, setRecaptchaToken] = useState('');
+  const [recaptchaReset, setRecaptchaReset] = useState(0);
+  const formStartedAtRef = useRef(Date.now());
 
   const countries = [
     'United States', 'Canada', 'United Kingdom', 'Australia', 'Germany', 'France', 'Italy', 'Spain', 'Netherlands', 'Belgium', 'Switzerland', 'Austria', 'Sweden', 'Norway', 'Denmark', 'Finland', 'Japan', 'South Korea', 'Singapore', 'Hong Kong', 'India', 'UAE', 'Saudi Arabia', 'Other'
@@ -123,6 +128,13 @@ const ContactForm = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (RECAPTCHA_SITE_KEY && !recaptchaToken) {
+      setSubmitStatus('error');
+      setSubmitMessage('Please verify that you are not a robot by completing the reCAPTCHA.');
+      return;
+    }
+
     setIsSubmitting(true);
     setSubmitStatus(null);
 
@@ -135,7 +147,10 @@ const ContactForm = () => {
         body: JSON.stringify({
           ...formData,
           source: 'home_page_bulk_section',
-          referenceFiles: uploadedFiles
+          referenceFiles: uploadedFiles,
+          honeypot,
+          formStartedAt: formStartedAtRef.current,
+          recaptchaToken,
         }),
       });
 
@@ -158,9 +173,14 @@ const ContactForm = () => {
           message: ''
         });
         setUploadedFiles([]);
+        setRecaptchaToken('');
+        setRecaptchaReset((n) => n + 1);
+        formStartedAtRef.current = Date.now();
       } else {
         setSubmitStatus('error');
         setSubmitMessage(data.error || 'Failed to submit inquiry. Please try again.');
+        setRecaptchaToken('');
+        setRecaptchaReset((n) => n + 1);
       }
     } catch (error) {
       console.error('Error submitting form:', error);
@@ -212,6 +232,20 @@ const ContactForm = () => {
           </h2>
 
           <form onSubmit={handleSubmit} className="space-y-8">
+            {/* Honeypot anti-spam trap field (hidden from real users) */}
+            <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', overflow: 'hidden' }}>
+              <label htmlFor="home-website-trap">Website</label>
+              <input
+                id="home-website-trap"
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                value={honeypot}
+                onChange={(e) => setHoneypot(e.target.value)}
+              />
+            </div>
+
             {/* Business Details Section */}
             <div>
               <h4 className="font-bold mona text-md mb-4">Business Details</h4>
@@ -362,6 +396,15 @@ const ContactForm = () => {
                   ></textarea>
                 </div>
               </div>
+            </div>
+
+            {/* Google reCAPTCHA Verification */}
+            <div>
+              <ReCaptchaBox
+                onVerify={(token) => setRecaptchaToken(token)}
+                onExpire={() => setRecaptchaToken('')}
+                resetTrigger={recaptchaReset}
+              />
             </div>
 
             {/* Upload and Submit Section */}

@@ -13,20 +13,40 @@ const Product = mongoose.model('Product', new mongoose.Schema({
   name: String,
   code: String,
   slug: String,
+  previousSlugs: [String],
 }, { strict: false }));
 
-function generateSlug(name, code) {
-  const base = name
+function slugifySegment(value) {
+  if (!value) return '';
+  return value
+    .toString()
     .toLowerCase()
+    .trim()
     .replace(/[^a-z0-9\s-]/g, '')
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
-    .trim();
-  return base + '-' + code.toLowerCase();
+    .replace(/^-+|-+$/g, '');
 }
 
-const products = await Product.find({ slug: { $exists: false } });
-console.log(`Found ${products.length} products without slug`);
+function generateSlug(name, code) {
+  const base = slugifySegment(name);
+  const codeSlug = slugifySegment(code);
+  if (!base && !codeSlug) return '';
+  if (!base) return codeSlug;
+  if (!codeSlug) return base;
+  if (base === codeSlug || base.endsWith('-' + codeSlug)) return base;
+  return base + '-' + codeSlug;
+}
+
+const products = await Product.find({
+  $or: [
+    { slug: { $exists: false } },
+    { slug: null },
+    { slug: '' },
+    { slug: /[^a-z0-9-]/ }
+  ]
+});
+console.log(`Found ${products.length} products needing slug generation/repair`);
 
 let updated = 0;
 let skipped = 0;
@@ -40,7 +60,13 @@ for (const p of products) {
   const existing = await Product.findOne({ slug, _id: { $ne: p._id } });
   if (existing) slug = slug + '-' + p._id.toString().slice(-4);
 
-  await Product.updateOne({ _id: p._id }, { $set: { slug } });
+  const prevSet = new Set(Array.isArray(p.previousSlugs) ? p.previousSlugs : []);
+  if (p.slug && p.slug !== slug) prevSet.add(p.slug);
+
+  await Product.updateOne(
+    { _id: p._id },
+    { $set: { slug, previousSlugs: Array.from(prevSet) } }
+  );
   updated++;
   if (updated % 50 === 0) console.log(`Updated ${updated}...`);
 }

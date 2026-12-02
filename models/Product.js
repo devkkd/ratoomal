@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { generateProductSlug, slugifySegment } from "@/lib/productSlug";
 
 const ProductSchema = new mongoose.Schema(
   {
@@ -22,6 +23,12 @@ const ProductSchema = new mongoose.Schema(
       sparse: true, // allows null for existing products
       trim: true,
       lowercase: true,
+    },
+
+    previousSlugs: {
+      type: [String],
+      default: [],
+      index: true,
     },
 
     price: {
@@ -108,14 +115,12 @@ const ProductSchema = new mongoose.Schema(
 
 /* ✅ SAFE MIDDLEWARE (NO next(), NO ERROR) */
 ProductSchema.pre("save", function () {
-  // Auto-generate slug from name + code if not set
+  // Auto-generate clean URL-safe slug from name + code if not set
   if (!this.slug && this.name) {
-    this.slug = this.name
-      .toLowerCase()
-      .replace(/[^a-z0-9\s-]/g, "")
-      .replace(/\s+/g, "-")
-      .replace(/-+/g, "-")
-      .trim() + "-" + this.code.toLowerCase();
+    this.slug = generateProductSlug(this.name, this.code);
+  } else if (this.slug) {
+    // Ensure slug is always URL-safe (no spaces or special chars)
+    this.slug = slugifySegment(this.slug);
   }
 
   if (this.video360 && this.video360.startsWith("data:")) {

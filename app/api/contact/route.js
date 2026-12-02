@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import connectDB from "@/lib/db";
 import Contact from "@/models/Contact";
 import { sendEmail, sendClientEmail } from "@/lib/mailer";
+import {
+  getClientIp,
+  verifyRecaptchaToken,
+  validateContactAntiSpam,
+} from "@/lib/contactAntiSpam";
 
 // CREATE CONTACT INQUIRY
 export async function POST(request) {
@@ -21,8 +26,11 @@ export async function POST(request) {
       customizationRequired,
       message,
       source = 'contact_page',
-      referenceFiles = []
+      referenceFiles = [],
+      recaptchaToken = '',
     } = body;
+
+    const clientIp = getClientIp(request);
 
     console.log('Received contact inquiry:', { companyName, businessEmail, inquiryType });
 
@@ -44,6 +52,24 @@ export async function POST(request) {
       }, { status: 400 });
     }
 
+    // 1. Verify Google reCAPTCHA token (when RECAPTCHA_SECRET_KEY is configured)
+    const recaptchaCheck = await verifyRecaptchaToken(recaptchaToken, clientIp);
+    if (!recaptchaCheck.success) {
+      return NextResponse.json({
+        success: false,
+        error: recaptchaCheck.error
+      }, { status: 400 });
+    }
+
+    // 2. Run multi-layer anti-spam checks (honeypot, timing, disposable email, dummy phone, spam filter, rate limit)
+    const spamCheck = await validateContactAntiSpam(body, clientIp);
+    if (spamCheck.blocked) {
+      return NextResponse.json({
+        success: false,
+        error: spamCheck.error
+      }, { status: spamCheck.status || 400 });
+    }
+
     // Create contact inquiry
     const contactData = {
       companyName: companyName.trim(),
@@ -57,6 +83,7 @@ export async function POST(request) {
       customizationRequired,
       message: message.trim(),
       source,
+      ipAddress: clientIp,
       referenceFiles: referenceFiles || []
     };
 

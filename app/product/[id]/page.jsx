@@ -1,24 +1,16 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import ProductDetailClient from "./ProductDetailClient";
 import connectDB from "@/lib/db";
 import Product from "@/models/Product";
+import { findProductByIdentifier, safeDecodeParam } from "@/lib/productSlug";
 
 // Force dynamic rendering — product data changes frequently, never cache statically
 export const dynamic = "force-dynamic";
 
-// Helper: find product by slug first, then fallback to ObjectId
+// Helper: find product by current slug, previous slug, ObjectId, or code
 async function getProduct(id) {
   await connectDB();
-
-  // Try slug first (SEO-friendly URL)
-  let product = await Product.findOne({ slug: id }).lean();
-
-  // Fallback to MongoDB ObjectId if slug not found and id looks like ObjectId
-  if (!product && /^[0-9a-fA-F]{24}$/.test(id)) {
-    product = await Product.findById(id).lean();
-  }
-
-  return product;
+  return findProductByIdentifier(Product, id, { lean: true });
 }
 
 export async function generateMetadata({ params }) {
@@ -71,23 +63,26 @@ export async function generateMetadata({ params }) {
 
 export default async function ProductPage({ params }) {
   const { id } = await params;
+  const decodedId = safeDecodeParam(id);
+
+  let product = null;
+  let dbError = false;
 
   try {
-    const product = await getProduct(id);
-
-    // Genuine 404 — prevents soft 404 that Google flags
-    if (!product) {
-      notFound();
-    }
-
-    // If visited via ObjectId URL but slug exists, 301 redirect to slug URL.
-    // This consolidates duplicate URLs into one canonical — fixes GSC
-    // "Duplicate without user-selected canonical" warnings.
-    if (product.slug && id !== product.slug) {
-      redirect(`/product/${product.slug}`);
-    }
+    product = await getProduct(id);
   } catch {
-    // DB errors — don't 404, let the client component handle gracefully
+    dbError = true;
+  }
+
+  // Genuine 404 — executed outside try/catch so NEXT_NOT_FOUND is never swallowed
+  if (!dbError && !product) {
+    notFound();
+  }
+
+  // If visited via ObjectId, old slug, code, or non-canonical URL, 308 permanent redirect
+  // to the canonical slug URL. Executed outside try/catch so NEXT_REDIRECT is never swallowed.
+  if (product?.slug && decodedId !== product.slug) {
+    permanentRedirect(`/product/${product.slug}`);
   }
 
   return <ProductDetailClient />;
