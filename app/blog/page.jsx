@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import BlogClient from "./BlogClient";
 
 export const metadata = {
@@ -11,5 +12,9 @@ export const metadata = {
 };
 
 export default function BlogPage() {
-  return <BlogClient />;
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#FFF6EB]" />}>
+      <BlogClient />
+    </Suspense>
+  );
 }

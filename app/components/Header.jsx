@@ -753,7 +753,7 @@ font-family: "Mona Sans", sans-serif !important;
           </div>
 
           {showLangDropdown && (
-            <div className="absolute top-full right-0 mt-1 w-48 bg-[#FFFCF5] border border-[#D7CEC2] py-1 z-[999] rounded-sm shadow-xl animate-fade-in max-h-80 overflow-y-auto">
+            <div className="absolute top-full right-0 w-48 bg-[#FFFCF5] border border-[#D7CEC2] py-1 z-[999] rounded-sm shadow-xl animate-fade-in max-h-80 overflow-y-auto">
               <div className="py-1">
                 {languageOptions.map((lang) => {
                   const isActive = currentLanguage === lang.code;
@@ -1025,7 +1025,7 @@ font-family: "Mona Sans", sans-serif !important;
                           {link.hasDropdown ? (
                             <button
                               onClick={() => setActiveDropdown(activeDropdown === link.name ? null : link.name)}
-                              className="flex items-center gap-2 text-xs font-bold text-gray-800 uppercase tracking-wide flex-1 text-left"
+                              className="flex items-center gap-2 text-xs font-bold text-gray-800  uppercase tracking-wide flex-1 text-left"
                             >
                             {link.name === 'HOME' && (
                               <svg className="w-4 h-4 text-[#C08237]" fill="none" stroke="currentColor" viewBox="0 0 24 24">

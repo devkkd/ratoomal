@@ -34,6 +34,9 @@ export async function PUT(req, { params }) {
     const { id } = await params;
     const body = await req.json();
 
+    // Normalize country
+    if (body.country) body.country = body.country.toLowerCase().trim();
+
     // Set publishedAt if publishing for the first time
     const existing = await Blog.findById(id);
     if (body.status === "published" && existing?.status !== "published" && !body.publishedAt) {

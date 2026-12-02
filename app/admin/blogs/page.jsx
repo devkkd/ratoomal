@@ -17,12 +17,27 @@ const CATEGORIES = [
   "Spiritual",
 ];
 
+const COUNTRIES = [
+  { value: "global",    label: "🌍 Global" },
+  { value: "india",     label: "🇮🇳 India" },
+  { value: "usa",       label: "🇺🇸 USA" },
+  { value: "uk",        label: "🇬🇧 UK" },
+  { value: "uae",       label: "🇦🇪 UAE" },
+  { value: "australia", label: "🇦🇺 Australia" },
+  { value: "canada",    label: "🇨🇦 Canada" },
+  { value: "germany",   label: "🇩🇪 Germany" },
+  { value: "france",    label: "🇫🇷 France" },
+  { value: "japan",     label: "🇯🇵 Japan" },
+  { value: "china",     label: "🇨🇳 China" },
+];
+
 const EMPTY_FORM = {
   title: "",
   excerpt: "",
   content: "",
   coverImage: "",
   category: "News & Updates",
+  country: "global",
   tags: "",
   status: "published",
   featured: false,
@@ -458,6 +473,7 @@ export default function AdminBlogsPage() {
       content: blog.content || "",
       coverImage: blog.coverImage || "",
       category: blog.category || "News & Updates",
+      country: blog.country || "global",
       tags: (blog.tags || []).join(", "),
       status: blog.status || "draft",
       featured: blog.featured || false,
@@ -668,6 +684,20 @@ export default function AdminBlogsPage() {
                     >
                       {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Country *</label>
+                    <select
+                      value={form.country}
+                      onChange={(e) => setForm({ ...form, country: e.target.value })}
+                      className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#C08237] focus:border-transparent"
+                    >
+                      {COUNTRIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                    </select>
+                    <p className="text-xs text-gray-400 mt-1">
+                      URL: /blog/{form.category ? form.category.toLowerCase().replace(/\s+&\s+/g, "-").replace(/\s+/g, "-") : "category"}/{form.country || "global"}/blog-title
+                    </p>
                   </div>
 
                   <div>
@@ -911,9 +941,16 @@ export default function AdminBlogsPage() {
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="inline-block bg-[#FFF8F0] text-[#C08237] text-xs px-2 py-1 rounded-full font-medium">
-                          {blog.category}
-                        </span>
+                        <div className="flex flex-col gap-1">
+                          <span className="inline-block bg-[#FFF8F0] text-[#C08237] text-xs px-2 py-1 rounded-full font-medium w-fit">
+                            {blog.category}
+                          </span>
+                          {blog.country && (
+                            <span className="inline-block bg-blue-50 text-blue-700 text-xs px-2 py-1 rounded-full font-medium capitalize w-fit">
+                              🌍 {blog.country}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-4">
                         <button
